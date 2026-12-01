@@ -1794,6 +1794,22 @@ async function getThirdPartyCellsData(items, grid_id, authUser) {
   return response_cells_array;
 }
 
+/**
+ * Para una malla irregular (resolución que no es "<n>km": state, mun, ageb,
+ * cue) traduce las claves de INEGI de la región a los gridid numéricos de su
+ * tabla de celdas (grid_<res>_aoi.gridid_<res>), sin repetidos. Regresa null
+ * si la malla es regular (sus celdas ya son gridid) o no está en cat_grid.
+ */
+async function irregularGridIds(grid_id, claves) {
+  const grid = await db.oneOrNone(
+    'SELECT resolution, table_cell_name FROM cat_grid WHERE grid_id = $1', [grid_id]);
+  if (!grid || /^\d+km$/.test(grid.resolution)) return null;
+  const rows = await db.any(
+    'SELECT DISTINCT $1:name AS id FROM $2:name WHERE clave = ANY($3::text[])',
+    ['gridid_' + grid.resolution, grid.table_cell_name, claves.map(String)]);
+  return new Set(rows.map(r => Number(r.id)));
+}
+
 async function getGridLength(grid_id){
 
   console.log("getGridLength")
@@ -1819,7 +1835,19 @@ async function getGridLength(grid_id){
 
       	// Build a Set of valid region cell IDs for filtering covar/target cells
       	if (Array.isArray(response.data.cells)) {
-      	  regionCellsSet = new Set(response.data.cells);
+      	  const cells = response.data.cells;
+      	  // Las mallas irregulares (estados, municipios, AGEB, cuencas) traen en
+      	  // la región la CLAVE de INEGI ('19019'), no el gridid numérico que usan
+      	  // las fuentes (SNIB, WorldClim, …); sin traducirla ninguna celda "está
+      	  // en la región" y el análisis sale vacío. Además vienen claves repetidas.
+      	  const ids = await irregularGridIds(grid_id, cells);
+      	  if (ids) {
+      	    regionCellsSet = ids;
+      	    grid_length = ids.size;
+      	    console.log("grid_length (malla irregular, claves → gridid): " + grid_length);
+      	  } else {
+      	    regionCellsSet = new Set(cells.map(Number));
+      	  }
       	}
 
     }
