@@ -1995,8 +1995,13 @@ exports.get_NetEdges = async function(req, res) {
       // Rango de una barra del histograma (opcional): epsDesde ≤ ε < epsHasta.
       epsDesde: netOptNumber(verb_utils.getParam(req, 'eps_desde', null)),
       epsHasta: netOptNumber(verb_utils.getParam(req, 'eps_hasta', null)),
+      // Fracción superior de las aristas positivas (opcional): 0.25 = cuartil superior, 0.01 = percentil 99.
+      cuantil: netOptNumber(verb_utils.getParam(req, 'cuantil', null)),
     });
-    res.status(200).json({ uuid, total_edges: result.total, edges: result.edges });
+    res.status(200).json({
+      uuid, total_edges: result.total, edges: result.edges,
+      ...(result.quantile ? { corte_eps: result.quantile.corte, positivas: result.quantile.base } : {}),
+    });
   } catch (error) {
     console.error('❌ Error en get_NetEdges:', error.message);
     res.status(500).json({ error: 'Error al obtener aristas' });
@@ -2027,7 +2032,7 @@ exports.get_NetCells = async function(req, res) {
   }
 };
 
-/** CSV de aristas (todas las guardadas o las que pasan min_abs_eps). */
+/** CSV de aristas (todas las guardadas, las que pasan min_abs_eps o las del cuantil superior de positivas). */
 exports.get_NetCsv = async function(req, res) {
   const uuid = verb_utils.getParam(req, 'uuid', null);
   if (!uuid) return res.status(400).json({ error: 'Falta uuid' });
@@ -2036,7 +2041,8 @@ exports.get_NetCsv = async function(req, res) {
     if (!rawNet || !rawEdges) return res.status(404).json({ error: 'El análisis expiró; vuelve a generarlo', codigo: 'expirado' });
     const nodesById = Object.fromEntries(JSON.parse(rawNet).nodes.map(nd => [nd.id, nd]));
     const minAbsEps = Math.max(0, netNumber(verb_utils.getParam(req, 'min_abs_eps', 0), 0));
-    const { edges } = net_utils.filterEdges(JSON.parse(rawEdges), { minAbsEps, limit: net_utils.MAX_STORED_EDGES });
+    const cuantil = netOptNumber(verb_utils.getParam(req, 'cuantil', null));
+    const { edges } = net_utils.filterEdges(JSON.parse(rawEdges), { minAbsEps, cuantil, limit: net_utils.MAX_STORED_EDGES });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="red_${uuid.slice(0, 8)}.csv"`);
     res.status(200).send(net_utils.edgesToCsv(edges, nodesById));
