@@ -155,9 +155,10 @@ function computeEdges(sources, targets, n, minOcc) {
  * Aristas que pasan el filtro de |ε| (y signo), ya ordenadas por |ε| descendente.
  * Con epsDesde/epsHasta (una barra del histograma) se usan solo las de
  * epsDesde ≤ ε < epsHasta, y el umbral y el signo se ignoran.
- * Con cuantil (0 < q ≤ 1, p. ej. 0.25 = cuartil superior) se usan solo las
- * aristas positivas guardadas con ε en la fracción q más alta; corte es el ε
- * más bajo que entra y base cuántas positivas hay. Umbral y signo se ignoran.
+ * Con cuantil (0 < q ≤ 1, p. ej. 0.25 = cuartil superior) se ordenan TODAS las
+ * aristas guardadas (positivas y negativas) por ε con signo, de mayor a menor,
+ * y se usa la fracción q de arriba; corte es el ε más bajo que entra y base
+ * cuántas aristas hay en la lista. Umbral y signo se ignoran.
  */
 function filterEdges(edges, { minAbsEps = 2, signo = 'ambos', limit = 20000, offset = 0, epsDesde = null, epsHasta = null, cuantil = null } = {}) {
   const byRange = Number.isFinite(epsDesde) && Number.isFinite(epsHasta);
@@ -167,13 +168,13 @@ function filterEdges(edges, { minAbsEps = 2, signo = 'ambos', limit = 20000, off
   if (byRange) {
     keep = edges.filter(e => e.epsilon >= epsDesde && e.epsilon < epsHasta);
   } else if (byQuantile) {
-    // Ya vienen por |ε| descendente, así que las positivas quedan por ε descendente.
-    const pos = edges.filter(e => e.epsilon > 0);
-    keep = pos.slice(0, Math.ceil(pos.length * cuantil));
+    // Vienen por |ε|; aquí cuenta el ε con signo (las negativas quedan al final).
+    const sorted = [...edges].sort((a, b) => b.epsilon - a.epsilon);
+    keep = sorted.slice(0, Math.ceil(sorted.length * cuantil));
     // Los empates con el corte también entran.
     const corte = keep.length ? keep[keep.length - 1].epsilon : null;
-    if (corte !== null) while (keep.length < pos.length && pos[keep.length].epsilon === corte) keep.push(pos[keep.length]);
-    quantile = { corte, base: pos.length };
+    if (corte !== null) while (keep.length < sorted.length && sorted[keep.length].epsilon === corte) keep.push(sorted[keep.length]);
+    quantile = { corte, base: sorted.length };
   } else {
     keep = edges.filter(e => Math.abs(e.epsilon) >= minAbsEps
       && (signo === 'ambos' || (signo === 'positivo' ? e.epsilon > 0 : e.epsilon < 0)));

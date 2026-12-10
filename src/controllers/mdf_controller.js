@@ -1995,12 +1995,12 @@ exports.get_NetEdges = async function(req, res) {
       // Rango de una barra del histograma (opcional): epsDesde ≤ ε < epsHasta.
       epsDesde: netOptNumber(verb_utils.getParam(req, 'eps_desde', null)),
       epsHasta: netOptNumber(verb_utils.getParam(req, 'eps_hasta', null)),
-      // Fracción superior de las aristas positivas (opcional): 0.25 = cuartil superior, 0.01 = percentil 99.
+      // Fracción superior de la lista de aristas por ε con signo (opcional): 0.25 = cuartil superior, 0.01 = percentil 99.
       cuantil: netOptNumber(verb_utils.getParam(req, 'cuantil', null)),
     });
     res.status(200).json({
       uuid, total_edges: result.total, edges: result.edges,
-      ...(result.quantile ? { corte_eps: result.quantile.corte, positivas: result.quantile.base } : {}),
+      ...(result.quantile ? { corte_eps: result.quantile.corte, aristas_base: result.quantile.base } : {}),
     });
   } catch (error) {
     console.error('❌ Error en get_NetEdges:', error.message);
@@ -2032,7 +2032,7 @@ exports.get_NetCells = async function(req, res) {
   }
 };
 
-/** CSV de aristas (todas las guardadas, las que pasan min_abs_eps o las del cuantil superior de positivas). */
+/** CSV de aristas (todas las guardadas, las que pasan min_abs_eps o las del cuantil superior por ε). */
 exports.get_NetCsv = async function(req, res) {
   const uuid = verb_utils.getParam(req, 'uuid', null);
   if (!uuid) return res.status(400).json({ error: 'Falta uuid' });
